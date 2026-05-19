@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>X Feed Guard Fixture</title>
+    <style>
+      body {
+        margin: 0;
+        padding: 24px;
+        font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        background: #f4f7fb;
+      }
+
+      main {
+        max-width: 760px;
+        margin: 0 auto;
+        display: grid;
+        gap: 16px;
+      }
+
+      article,
+      [data-testid="UserCell"] {
+        padding: 16px;
+        border-radius: 16px;
+        background: #fff;
+        border: 1px solid #dbe3ee;
+      }
+
+      .handle {
+        color: #5c6880;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <article id="safe-post">
+        <a href="/normal_account">@normal_account</a>
+        <p>Shipping a browser plugin today. No spam here.</p>
+      </article>
+
+      <article id="suspicious-post">
+        <a href="/onlyfans_goddess">@onlyfans_goddess</a>
+        <p>Free preview in telegram. 福利资源，私信拿完整版 🔞</p>
+        <a href="https://t.me/example">t.me/example</a>
+      </article>
+
+      <div data-testid="UserCell" id="suspicious-user-cell">
+        <a href="/fansly_daily">@fansly_daily</a>
+        <p class="handle">fansly_daily</p>
+        <p>成人视频合集，点击 linktr.ee 领取</p>
+      </div>
+    </main>
+
+    <script>
+      (() => {
+        const storage = {
+          enabled: true,
+          autoHide: true,
+          autoBlock: false,
+          minScore: 2,
+          exactHandles: ["onlyfans", "fansly"],
+          usernameFragments: ["porn", "nsfw", "onlyfans", "fansly", "福利视频"],
+          contentKeywords: ["telegram", "t.me", "福利", "私信", "成人视频", "🔞"],
+          domainKeywords: ["t.me", "linktr.ee"],
+          blockedHandles: []
+        };
+
+        const changeListeners = [];
+        const messageListeners = [];
+
+        window.chrome = {
+          storage: {
+            local: {
+              async get(defaults) {
+                return { ...defaults, ...storage };
+              },
+              async set(payload) {
+                Object.assign(storage, payload);
+                for (const listener of changeListeners) {
+                  listener(payload, "local");
+                }
+              }
+            },
+            onChanged: {
+              addListener(listener) {
+                changeListeners.push(listener);
+              }
+            }
+          },
+          runtime: {
+            onMessage: {
+              addListener(listener) {
+                messageListeners.push(listener);
+              }
+            }
+          }
+        };
+
+        window.__xfgTest = {
+          storage,
+          async sendMessage(message) {
+            const responses = [];
+
+            for (const listener of messageListeners) {
+              const result = listener(message, {}, (response) => responses.push(response));
+              if (result && typeof result.then === "function") {
+                await result;
+              }
+            }
+
+            await new Promise((resolve) => setTimeout(resolve, 50));
+            return responses[0] || null;
+          }
+        };
+      })();
+    </script>
+    <script src="../../src/content.js"></script>
+  </body>
+</html>
