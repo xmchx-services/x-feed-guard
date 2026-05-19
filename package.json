@@ -1,0 +1,13 @@
+{
+  "name": "x-feed-guard",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Chrome extension MVP for hiding and blocking suspicious porn and spam accounts on X.",
+  "scripts": {
+    "test:playwright": "playwright test",
+    "test:playwright:headed": "playwright test --headed"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.54.2"
+  }
+}

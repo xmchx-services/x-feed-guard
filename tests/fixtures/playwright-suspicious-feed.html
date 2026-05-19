@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Playwright X Feed Fixture</title>
+    <style>
+      body {
+        margin: 0;
+        padding: 24px;
+        font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        background: #f4f7fb;
+      }
+
+      main {
+        max-width: 760px;
+        margin: 0 auto;
+        display: grid;
+        gap: 16px;
+      }
+
+      article,
+      [data-testid="UserCell"] {
+        padding: 16px;
+        border-radius: 16px;
+        background: #fff;
+        border: 1px solid #dbe3ee;
+      }
+
+      .row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <article id="safe-post">
+        <div class="row">
+          <a href="/normal_account">@normal_account</a>
+        </div>
+        <p>Shipping a browser plugin today. No spam here.</p>
+      </article>
+
+      <article id="suspicious-post">
+        <div class="row">
+          <a href="/onlyfans_goddess">@onlyfans_goddess</a>
+        </div>
+        <p>Free preview in telegram. 福利资源，私信拿完整版 🔞</p>
+        <a href="https://t.me/example">t.me/example</a>
+      </article>
+
+      <div data-testid="UserCell" id="suspicious-user-cell">
+        <div class="row">
+          <a href="/fansly_daily">@fansly_daily</a>
+        </div>
+        <p>成人视频合集，点击 linktr.ee 领取</p>
+        <a href="https://linktr.ee/fansly_daily">linktr.ee/fansly_daily</a>
+      </div>
+
+      <article id="block-target">
+        <div class="row">
+          <a href="/nsfw_seller">@nsfw_seller</a>
+          <button data-testid="caret" aria-label="More" type="button">...</button>
+        </div>
+        <p>Join telegram for 福利资源 and exclusive drops 🔞</p>
+        <a href="https://t.me/nsfw_seller">t.me/nsfw_seller</a>
+      </article>
+    </main>
+
+    <script>
+      (() => {
+        const body = document.body;
+
+        function removeBySelector(selector) {
+          const node = document.querySelector(selector);
+          if (node) {
+            node.remove();
+          }
+        }
+
+        document.addEventListener("click", (event) => {
+          const target = event.target;
+
+          if (!(target instanceof HTMLElement)) {
+            return;
+          }
+
+          if (target.matches("[data-testid='caret']")) {
+            removeBySelector("[data-testid='Dropdown']");
+            removeBySelector("[data-testid='confirmationSheetConfirm']");
+
+            const menu = document.createElement("div");
+            menu.dataset.testid = "Dropdown";
+
+            const menuItem = document.createElement("button");
+            menuItem.type = "button";
+            menuItem.setAttribute("role", "menuitem");
+            menuItem.textContent = "Block @nsfw_seller";
+            menuItem.dataset.action = "open-block-confirm";
+
+            menu.appendChild(menuItem);
+            document.body.appendChild(menu);
+            return;
+          }
+
+          if (target.dataset.action === "open-block-confirm") {
+            removeBySelector("[data-testid='confirmationSheetConfirm']");
+
+            const confirm = document.createElement("button");
+            confirm.type = "button";
+            confirm.dataset.testid = "confirmationSheetConfirm";
+            confirm.textContent = "Block @nsfw_seller";
+            document.body.appendChild(confirm);
+            return;
+          }
+
+          if (target.matches("[data-testid='confirmationSheetConfirm']")) {
+            body.dataset.blockedHandle = "nsfw_seller";
+            body.dataset.blockConfirmed = "true";
+            removeBySelector("[data-testid='Dropdown']");
+            removeBySelector("[data-testid='confirmationSheetConfirm']");
+          }
+        });
+      })();
+    </script>
+  </body>
+</html>

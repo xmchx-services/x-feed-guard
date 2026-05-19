@@ -50,6 +50,27 @@ OBSCURA_BIN=/path/to/obscura ./scripts/test-with-obscura.sh
 
 This runs a local fixture page at `tests/fixtures/x-suspicious-feed.html` and checks whether the content script executes.
 
+## Validate with Playwright
+
+This repo also includes a Chromium-based validation path for the content script and best-effort block flow:
+
+```bash
+npm install
+npx playwright install chromium
+npm run test:playwright
+```
+
+Files involved:
+
+- `tests/fixtures/playwright-suspicious-feed.html`
+- `tests/playwright/x-feed-guard.spec.js`
+
+What it currently validates:
+
+- suspicious feed cards are hidden in a real Chromium browser engine
+- the best-effort block flow can click through a simulated X menu + confirm flow
+- blocked handles are persisted into local extension-like storage
+
 ## Tuning
 
 Open the extension popup, then click `Open rule editor` to update:
@@ -66,3 +87,4 @@ Open the extension popup, then click `Open rule editor` to update:
 - Best-effort auto block depends on X's current DOM and menu labels. If X changes those selectors, the native block flow may need adjustment.
 - X changes its DOM often. Expect selector adjustments over time.
 - Obscura is useful for coarse smoke tests, but on the current fixture its DOM subtree selector behavior differs from Chrome, so do not treat it as the source of truth for selector-accurate extension validation.
+- The Playwright path validates behavior against a real Chromium engine, but it still uses local fixtures rather than the live X site. Live-site selector drift can still require follow-up adjustments.
