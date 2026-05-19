@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>X Feed Guard Rules</title>
+    <link rel="stylesheet" href="./styles.css">
+  </head>
+  <body class="page">
+    <main class="settings">
+      <h1>X Feed Guard Rules</h1>
+      <p class="muted">Tune local rules for suspicious usernames, content, and promotion domains.</p>
+
+      <label class="toggle">
+        <span>Extension enabled</span>
+        <input id="enabled" type="checkbox">
+      </label>
+
+      <label class="toggle">
+        <span>Auto hide suspicious cards</span>
+        <input id="autoHide" type="checkbox">
+      </label>
+
+      <label class="field">
+        <span>Minimum score</span>
+        <input id="minScore" type="number" min="1" max="20">
+      </label>
+
+      <label class="field">
+        <span>Exact handles</span>
+        <textarea id="exactHandles" rows="5"></textarea>
+      </label>
+
+      <label class="field">
+        <span>Username fragments</span>
+        <textarea id="usernameFragments" rows="6"></textarea>
+      </label>
+
+      <label class="field">
+        <span>Content keywords</span>
+        <textarea id="contentKeywords" rows="8"></textarea>
+      </label>
+
+      <label class="field">
+        <span>Promotion domains</span>
+        <textarea id="domainKeywords" rows="6"></textarea>
+      </label>
+
+      <div class="actions">
+        <button id="save" type="button">Save</button>
+        <button id="reset" type="button" class="secondary">Reset defaults</button>
+      </div>
+
+      <p id="status" class="status"></p>
+    </main>
+
+    <script src="./options.js"></script>
+  </body>
+</html>

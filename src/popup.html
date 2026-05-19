@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>X Feed Guard</title>
+    <link rel="stylesheet" href="./styles.css">
+  </head>
+  <body class="panel">
+    <main class="card">
+      <h1>X Feed Guard</h1>
+      <p class="muted">Hide suspicious porn and spam promotion accounts on X.</p>
+
+      <label class="toggle">
+        <span>Extension enabled</span>
+        <input id="enabled" type="checkbox">
+      </label>
+
+      <label class="toggle">
+        <span>Auto hide suspicious cards</span>
+        <input id="autoHide" type="checkbox">
+      </label>
+
+      <div class="stat">
+        <span>Hidden on current page</span>
+        <strong id="hiddenCount">0</strong>
+      </div>
+
+      <button id="openOptions" type="button">Open rule editor</button>
+      <p id="status" class="status"></p>
+    </main>
+
+    <script src="./popup.js"></script>
+  </body>
+</html>
