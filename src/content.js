@@ -1,6 +1,7 @@
 const DEFAULT_SETTINGS = {
   enabled: true,
   autoHide: true,
+  autoBlock: false,
   minScore: 2,
   exactHandles: [
     "onlyfans",
@@ -41,12 +42,16 @@ const DEFAULT_SETTINGS = {
     "t.me",
     "telegram.me",
     "telegra.ph"
-  ]
+  ],
+  blockedHandles: []
 };
 
 const STATE = {
   settings: { ...DEFAULT_SETTINGS },
-  observer: null
+  observer: null,
+  pendingBlocks: new Set(),
+  successfulBlocks: new Set(),
+  blockInFlight: false
 };
 
 function normalizeText(text) {
@@ -57,6 +62,10 @@ function uniqueNormalized(values) {
   return [...new Set((values || []).map((value) => normalizeText(value)).filter(Boolean))];
 }
 
+function sleep(ms) {
+  return new Promise((resolve) => window.setTimeout(resolve, ms));
+}
+
 async function loadSettings() {
   const stored = await chrome.storage.local.get(DEFAULT_SETTINGS);
   STATE.settings = {
@@ -65,8 +74,10 @@ async function loadSettings() {
     exactHandles: uniqueNormalized(stored.exactHandles || DEFAULT_SETTINGS.exactHandles),
     usernameFragments: uniqueNormalized(stored.usernameFragments || DEFAULT_SETTINGS.usernameFragments),
     contentKeywords: uniqueNormalized(stored.contentKeywords || DEFAULT_SETTINGS.contentKeywords),
-    domainKeywords: uniqueNormalized(stored.domainKeywords || DEFAULT_SETTINGS.domainKeywords)
+    domainKeywords: uniqueNormalized(stored.domainKeywords || DEFAULT_SETTINGS.domainKeywords),
+    blockedHandles: uniqueNormalized(stored.blockedHandles || DEFAULT_SETTINGS.blockedHandles)
   };
+  STATE.successfulBlocks = new Set(STATE.settings.blockedHandles);
   return STATE.settings;
 }
 
@@ -80,6 +91,38 @@ function extractHandles(text) {
   return [...handles];
 }
 
+function extractProfileHandle(node) {
+  const anchors = node.querySelectorAll("a[href]");
+
+  for (const anchor of anchors) {
+    const href = anchor.getAttribute("href") || "";
+    const match = href.match(/^\/([a-zA-Z0-9_]{2,20})(?:$|[/?#])/);
+
+    if (!match) {
+      continue;
+    }
+
+    const handle = match[1].toLowerCase();
+
+    if ([
+      "home",
+      "explore",
+      "notifications",
+      "messages",
+      "compose",
+      "i",
+      "search",
+      "settings"
+    ].includes(handle)) {
+      continue;
+    }
+
+    return handle;
+  }
+
+  return null;
+}
+
 function evaluateNode(node, settings) {
   const text = node.innerText || node.textContent || "";
   const normalized = normalizeText(text);
@@ -88,19 +131,25 @@ function evaluateNode(node, settings) {
     return null;
   }
 
-  const handles = extractHandles(text);
+  const handles = new Set(extractHandles(text));
+  const profileHandle = extractProfileHandle(node);
+
+  if (profileHandle) {
+    handles.add(profileHandle);
+  }
+
   const reasons = [];
   let score = 0;
 
   for (const handle of handles) {
-    if (settings.exactHandles.includes(handle)) {
+    if (settings.exactHandles.includes(handle) || settings.blockedHandles.includes(handle)) {
       reasons.push(`exact handle @${handle}`);
       score += 100;
     }
   }
 
   for (const fragment of settings.usernameFragments) {
-    if (handles.some((handle) => handle.includes(fragment))) {
+    if ([...handles].some((handle) => handle.includes(fragment))) {
       reasons.push(`username fragment "${fragment}"`);
       score += 2;
     }
@@ -126,7 +175,8 @@ function evaluateNode(node, settings) {
 
   return {
     score,
-    reasons: [...new Set(reasons)].slice(0, 3)
+    reasons: [...new Set(reasons)].slice(0, 3),
+    handle: profileHandle || [...handles][0] || null
   };
 }
 
@@ -140,6 +190,11 @@ function ensureStyle() {
   style.textContent = `
     .xfg-hidden {
       display: none !important;
+    }
+
+    .xfg-pending {
+      opacity: 0.42 !important;
+      transition: opacity 120ms ease;
     }
 
     .xfg-placeholder {
@@ -156,34 +211,218 @@ function ensureStyle() {
   document.documentElement.appendChild(style);
 }
 
-function ensurePlaceholder(node, evaluation) {
-  if (node.dataset.xfgId && document.querySelector(`.xfg-placeholder[data-xfg-for="${node.dataset.xfgId}"]`)) {
-    return;
-  }
-
+function ensurePlaceholder(node, evaluation, statusText = "hidden") {
   const id = node.dataset.xfgId || `xfg-${crypto.randomUUID()}`;
   node.dataset.xfgId = id;
 
-  const placeholder = document.createElement("div");
-  placeholder.className = "xfg-placeholder";
-  placeholder.dataset.xfgFor = id;
-  placeholder.textContent = `X Feed Guard hidden a suspicious card. Reasons: ${evaluation.reasons.join(", ")}.`;
+  let placeholder = document.querySelector(`.xfg-placeholder[data-xfg-for="${id}"]`);
 
-  node.insertAdjacentElement("beforebegin", placeholder);
+  if (!placeholder) {
+    placeholder = document.createElement("div");
+    placeholder.className = "xfg-placeholder";
+    placeholder.dataset.xfgFor = id;
+    node.insertAdjacentElement("beforebegin", placeholder);
+  }
+
+  const handleText = evaluation.handle ? ` @${evaluation.handle}` : "";
+  placeholder.textContent = `X Feed Guard ${statusText} a suspicious card${handleText}. Reasons: ${evaluation.reasons.join(", ")}.`;
 }
 
-function hideNode(node, evaluation, settings) {
+function setPendingNode(node, evaluation) {
+  node.classList.add("xfg-pending");
+  ensurePlaceholder(node, evaluation, "is reviewing");
+}
+
+function hideNode(node, evaluation, settings, statusText = "hidden") {
   if (node.dataset.xfgState === "hidden") {
     return;
   }
 
-  node.dataset.xfgProcessed = "1";
   node.dataset.xfgState = "hidden";
+  node.classList.remove("xfg-pending");
 
   if (settings.autoHide) {
     node.classList.add("xfg-hidden");
-    ensurePlaceholder(node, evaluation);
   }
+
+  ensurePlaceholder(node, evaluation, statusText);
+}
+
+function getSuspiciousNodes() {
+  return [...document.querySelectorAll("[data-xfg-processed='1'][data-xfg-handle]")];
+}
+
+function findMenuButtonForNode(node) {
+  return node.querySelector(
+    "[data-testid='caret'], button[aria-label='More'], button[aria-label='更多'], button[aria-label='More menu items']"
+  );
+}
+
+function isVisible(node) {
+  if (!(node instanceof HTMLElement)) {
+    return false;
+  }
+
+  const rect = node.getBoundingClientRect();
+  return rect.width > 0 && rect.height > 0;
+}
+
+function textMatchesBlockAction(text, handle) {
+  const normalized = normalizeText(text);
+
+  if (!normalized) {
+    return false;
+  }
+
+  if (normalized.includes("block") || normalized.includes("屏蔽")) {
+    return !handle || normalized.includes(handle);
+  }
+
+  return false;
+}
+
+async function waitForPredicate(predicate, timeoutMs = 4000) {
+  const startedAt = Date.now();
+
+  while (Date.now() - startedAt < timeoutMs) {
+    const result = predicate();
+
+    if (result) {
+      return result;
+    }
+
+    await sleep(100);
+  }
+
+  return null;
+}
+
+async function persistBlockedHandle(handle) {
+  const current = await chrome.storage.local.get({ blockedHandles: [] });
+  const blockedHandles = uniqueNormalized([...(current.blockedHandles || []), handle]);
+  await chrome.storage.local.set({ blockedHandles });
+  STATE.successfulBlocks = new Set(blockedHandles);
+}
+
+async function clickNativeBlock(node, handle) {
+  const menuButton = findMenuButtonForNode(node);
+
+  if (!menuButton) {
+    return { ok: false, reason: "menu button not found" };
+  }
+
+  menuButton.click();
+
+  const blockItem = await waitForPredicate(() => {
+    const candidates = [
+      ...document.querySelectorAll("[role='menuitem']"),
+      ...document.querySelectorAll("[data-testid='Dropdown'] [tabindex='0']"),
+      ...document.querySelectorAll("[data-testid='Dropdown'] div")
+    ];
+
+    return candidates.find((candidate) => textMatchesBlockAction(candidate.textContent || "", handle)) || null;
+  });
+
+  if (!blockItem) {
+    return { ok: false, reason: "block menu item not found" };
+  }
+
+  blockItem.click();
+
+  const confirmButton = await waitForPredicate(() => {
+    const candidates = [
+      document.querySelector("[data-testid='confirmationSheetConfirm']"),
+      ...document.querySelectorAll("button"),
+      ...document.querySelectorAll("[role='button']")
+    ];
+
+    return candidates.find((candidate) => textMatchesBlockAction(candidate.textContent || "", handle)) || null;
+  });
+
+  if (!confirmButton) {
+    return { ok: false, reason: "block confirm button not found" };
+  }
+
+  confirmButton.click();
+  await sleep(500);
+
+  return { ok: true };
+}
+
+async function blockHandleFromNode(node, evaluation) {
+  const handle = evaluation.handle;
+
+  if (!handle) {
+    return { ok: false, reason: "handle not found" };
+  }
+
+  if (STATE.successfulBlocks.has(handle)) {
+    hideNode(node, evaluation, STATE.settings, "confirmed and hidden");
+    return { ok: true, skipped: true };
+  }
+
+  const result = await clickNativeBlock(node, handle);
+
+  if (result.ok) {
+    await persistBlockedHandle(handle);
+    hideNode(node, evaluation, STATE.settings, "blocked and hidden");
+    return { ok: true };
+  }
+
+  hideNode(node, evaluation, STATE.settings, "flagged and hidden");
+  return result;
+}
+
+async function drainBlockQueue() {
+  if (STATE.blockInFlight || STATE.pendingBlocks.size === 0) {
+    return;
+  }
+
+  STATE.blockInFlight = true;
+
+  try {
+    while (STATE.pendingBlocks.size > 0) {
+      const handle = STATE.pendingBlocks.values().next().value;
+      STATE.pendingBlocks.delete(handle);
+
+      const node = document.querySelector(`[data-xfg-handle="${handle}"]`);
+
+      if (!node || !(node instanceof HTMLElement) || !isVisible(node)) {
+        continue;
+      }
+
+      const evaluation = {
+        handle,
+        reasons: (node.dataset.xfgReasons || "").split("|").filter(Boolean),
+        score: Number(node.dataset.xfgScore || "0")
+      };
+
+      await blockHandleFromNode(node, evaluation);
+      await sleep(800);
+    }
+  } finally {
+    STATE.blockInFlight = false;
+  }
+}
+
+function queueBlock(node, evaluation) {
+  if (!evaluation.handle) {
+    hideNode(node, evaluation, STATE.settings, "flagged and hidden");
+    return;
+  }
+
+  node.dataset.xfgHandle = evaluation.handle;
+  node.dataset.xfgReasons = evaluation.reasons.join("|");
+  node.dataset.xfgScore = String(evaluation.score);
+
+  if (STATE.pendingBlocks.has(evaluation.handle) || STATE.successfulBlocks.has(evaluation.handle)) {
+    hideNode(node, evaluation, STATE.settings, "blocked and hidden");
+    return;
+  }
+
+  setPendingNode(node, evaluation);
+  STATE.pendingBlocks.add(evaluation.handle);
+  void drainBlockQueue();
 }
 
 function processNode(node) {
@@ -198,9 +437,23 @@ function processNode(node) {
   const evaluation = evaluateNode(node, STATE.settings);
   node.dataset.xfgProcessed = "1";
 
-  if (evaluation) {
-    hideNode(node, evaluation, STATE.settings);
+  if (!evaluation) {
+    return;
   }
+
+  node.dataset.xfgScore = String(evaluation.score);
+  node.dataset.xfgReasons = evaluation.reasons.join("|");
+
+  if (evaluation.handle) {
+    node.dataset.xfgHandle = evaluation.handle;
+  }
+
+  if (STATE.settings.autoBlock && evaluation.handle) {
+    queueBlock(node, evaluation);
+    return;
+  }
+
+  hideNode(node, evaluation, STATE.settings, "flagged and hidden");
 }
 
 function getCandidateNodes(root) {
@@ -242,18 +495,21 @@ function scan(root = document) {
 }
 
 function clearPreviousMarks() {
-  for (const node of document.querySelectorAll(".xfg-hidden")) {
-    node.classList.remove("xfg-hidden");
+  for (const node of document.querySelectorAll(".xfg-hidden, .xfg-pending")) {
+    node.classList.remove("xfg-hidden", "xfg-pending");
   }
 
   for (const node of document.querySelectorAll(".xfg-placeholder")) {
     node.remove();
   }
 
-  for (const node of document.querySelectorAll("[data-xfg-processed], [data-xfg-state], [data-xfg-id]")) {
+  for (const node of document.querySelectorAll("[data-xfg-processed], [data-xfg-state], [data-xfg-id], [data-xfg-handle], [data-xfg-score], [data-xfg-reasons]")) {
     delete node.dataset.xfgProcessed;
     delete node.dataset.xfgState;
     delete node.dataset.xfgId;
+    delete node.dataset.xfgHandle;
+    delete node.dataset.xfgScore;
+    delete node.dataset.xfgReasons;
   }
 }
 
@@ -278,8 +534,32 @@ function startObserver() {
   });
 }
 
+async function blockVisibleSuspiciousNodes() {
+  const suspiciousNodes = getSuspiciousNodes();
+
+  for (const node of suspiciousNodes) {
+    const handle = node.dataset.xfgHandle || "";
+    const reasons = (node.dataset.xfgReasons || "").split("|").filter(Boolean);
+    const score = Number(node.dataset.xfgScore || "0");
+
+    if (!handle || STATE.successfulBlocks.has(handle) || STATE.pendingBlocks.has(handle)) {
+      continue;
+    }
+
+    queueBlock(node, { handle, reasons, score });
+  }
+
+  await drainBlockQueue();
+
+  return {
+    ok: true,
+    queued: suspiciousNodes.length
+  };
+}
+
 async function refresh() {
   await loadSettings();
+  STATE.pendingBlocks.clear();
   ensureStyle();
   clearPreviousMarks();
   scan(document);
@@ -299,11 +579,18 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     return true;
   }
 
+  if (message?.type === "xfg:block-visible") {
+    void blockVisibleSuspiciousNodes().then((result) => sendResponse(result));
+    return true;
+  }
+
   if (message?.type === "xfg:get-state") {
     sendResponse({
       ok: true,
       enabled: STATE.settings.enabled,
-      hiddenCount: document.querySelectorAll(".xfg-placeholder").length
+      hiddenCount: document.querySelectorAll(".xfg-placeholder").length,
+      pendingBlockCount: STATE.pendingBlocks.size,
+      blockedCount: STATE.successfulBlocks.size
     });
   }
 

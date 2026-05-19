@@ -21,11 +21,22 @@
         <input id="autoHide" type="checkbox">
       </label>
 
+      <label class="toggle">
+        <span>Best-effort auto block</span>
+        <input id="autoBlock" type="checkbox">
+      </label>
+
       <div class="stat">
         <span>Hidden on current page</span>
         <strong id="hiddenCount">0</strong>
       </div>
 
+      <div class="stat">
+        <span>Blocked handles cached</span>
+        <strong id="blockedCount">0</strong>
+      </div>
+
+      <button id="blockVisible" type="button">Block visible suspects now</button>
       <button id="openOptions" type="button">Open rule editor</button>
       <p id="status" class="status"></p>
     </main>

@@ -7,6 +7,7 @@
 - Scans `x.com` and `twitter.com` timelines, user cells, and recommendation cards
 - Scores content using local username, keyword, and domain rules
 - Hides suspicious cards automatically
+- Can attempt X native block flows with a best-effort DOM automation mode
 - Lets you tune exact handle blacklist and rule sets in an options page
 - Uses only local browser storage, with no backend dependency
 
@@ -15,6 +16,7 @@
 - `manifest.json`: extension manifest
 - `src/background.js`: initializes local storage defaults
 - `src/content.js`: scans feed nodes and hides suspicious cards
+- `src/content.js`: scans feed nodes, queues suspicious handles, and can trigger native block flows
 - `src/popup.html` and `src/popup.js`: quick on/off controls
 - `src/options.html` and `src/options.js`: rule management UI
 - `src/styles.css`: shared popup and options page styles
@@ -35,8 +37,9 @@ Open the extension popup, then click `Open rule editor` to update:
 - Content keywords
 - Promotion domains
 - The minimum score threshold
+- Whether best-effort auto block is enabled
 
 ## Notes
 
-- The MVP hides suspicious cards. It does not yet click X's native `Block` or `Mute` actions automatically.
+- Best-effort auto block depends on X's current DOM and menu labels. If X changes those selectors, the native block flow may need adjustment.
 - X changes its DOM often. Expect selector adjustments over time.

@@ -1,6 +1,7 @@
 const DEFAULT_SETTINGS = {
   enabled: true,
   autoHide: true,
+  autoBlock: false,
   minScore: 2,
   exactHandles: [
     "onlyfans",
@@ -41,7 +42,8 @@ const DEFAULT_SETTINGS = {
     "t.me",
     "telegram.me",
     "telegra.ph"
-  ]
+  ],
+  blockedHandles: []
 };
 
 function textToList(value) {
@@ -78,22 +80,26 @@ async function loadForm() {
   const stored = await chrome.storage.local.get(DEFAULT_SETTINGS);
   document.getElementById("enabled").checked = Boolean(stored.enabled);
   document.getElementById("autoHide").checked = Boolean(stored.autoHide);
+  document.getElementById("autoBlock").checked = Boolean(stored.autoBlock);
   document.getElementById("minScore").value = String(stored.minScore);
   document.getElementById("exactHandles").value = listToText(stored.exactHandles);
   document.getElementById("usernameFragments").value = listToText(stored.usernameFragments);
   document.getElementById("contentKeywords").value = listToText(stored.contentKeywords);
   document.getElementById("domainKeywords").value = listToText(stored.domainKeywords);
+  document.getElementById("blockedHandles").value = listToText(stored.blockedHandles);
 }
 
 async function saveForm() {
   const payload = {
     enabled: document.getElementById("enabled").checked,
     autoHide: document.getElementById("autoHide").checked,
+    autoBlock: document.getElementById("autoBlock").checked,
     minScore: Number(document.getElementById("minScore").value) || DEFAULT_SETTINGS.minScore,
     exactHandles: textToList(document.getElementById("exactHandles").value),
     usernameFragments: textToList(document.getElementById("usernameFragments").value),
     contentKeywords: textToList(document.getElementById("contentKeywords").value),
-    domainKeywords: textToList(document.getElementById("domainKeywords").value)
+    domainKeywords: textToList(document.getElementById("domainKeywords").value),
+    blockedHandles: textToList(document.getElementById("blockedHandles").value)
   };
 
   await chrome.storage.local.set(payload);

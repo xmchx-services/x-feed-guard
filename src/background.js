@@ -1,6 +1,7 @@
 const DEFAULT_SETTINGS = {
   enabled: true,
   autoHide: true,
+  autoBlock: false,
   minScore: 2,
   exactHandles: [
     "onlyfans",
@@ -41,7 +42,8 @@ const DEFAULT_SETTINGS = {
     "t.me",
     "telegram.me",
     "telegra.ph"
-  ]
+  ],
+  blockedHandles: []
 };
 
 async function ensureDefaults() {
